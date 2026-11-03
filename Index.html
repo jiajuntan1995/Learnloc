@@ -1024,7 +1024,11 @@ footer {
 			<!-- Added name="skill" -->
 			<textarea id="f-skill" name="skill" placeholder="e.g. I want to get better at presenting to senior stakeholders..." required></textarea>
 		  </div>
-
+		  <div class="form-group">
+			<label>Any preferred coach?</label>
+			<!-- Optional; auto-filled when booking from a coach profile -->
+			<input type="text" id="f-coach" name="coach" placeholder="e.g. James Tan (optional)">
+		  </div>
 		  <div class="form-group">
 			<label>How urgent is this?</label>
 			<!-- Added name="urgency" -->
@@ -1244,8 +1248,10 @@ sortSelect && sortSelect.addEventListener('change', e => {
 const modal      = document.getElementById('coach-modal');
 const modalClose = document.getElementById('modal-close');
 
+let activeCard = null;
+
 function openModal(card) {
-	
+  activeCard = card;
   document.getElementById('modal-av').style.background = card.dataset.avcolor;
   document.getElementById('modal-av').textContent      = card.dataset.initial;
   document.getElementById('modal-name').textContent    = card.dataset.name;
@@ -1270,7 +1276,26 @@ function closeModal() {
 modalClose.addEventListener('click', closeModal);
 modal.addEventListener('click', e => { if (e.target === modal) closeModal(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
-document.getElementById('modal-cta').addEventListener('click', closeModal);
+// ── Prefill preferred coach in the trial form ────────────────────
+const coachField = document.getElementById('f-coach');
+let coachAutofilled = false;
+
+coachField.addEventListener('input', () => { coachAutofilled = false; }); // user edited it manually
+
+document.getElementById('modal-cta').addEventListener('click', () => {
+  if (activeCard) {
+    coachField.value = activeCard.dataset.name;
+    coachAutofilled = true;
+  }
+  closeModal();
+});
+
+// Generic "Book a trial" links clear an auto-filled coach so it doesn't linger
+document.querySelectorAll('a[href="#trial"]:not(#modal-cta)').forEach(a => {
+  a.addEventListener('click', () => {
+    if (coachAutofilled) { coachField.value = ''; coachAutofilled = false; }
+  });
+});
 
 // ── Kick off ─────────────────────────────────────────────────────
 fetchCoaches();
