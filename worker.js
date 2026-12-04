@@ -59,6 +59,7 @@ export default {
           sessions:   row.sessions,
           price:      row.price_sgd,
           slug:       row.slug,
+          link:       row.link,
         }));
 
         return new Response(JSON.stringify(coaches), {
@@ -103,6 +104,7 @@ export default {
           sessions: row.sessions,
           price:    row.price_sgd,
           slug:     row.slug,
+          link:     row.link,
         };
 
         return new Response(JSON.stringify(coach), {
