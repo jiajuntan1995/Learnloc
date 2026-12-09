@@ -515,7 +515,7 @@ nav.scrolled { border-color: var(--border); background: rgba(245,240,232,0.97); 
 }
 .modal-cta:hover { background: #a84c22; }
 
-/* ── MODAL: Instagram reels ── */
+/* ── MODAL: Instagram / TikTok videos ── */
 .modal-reels { margin-bottom: 24px; }
 .modal-reels-label { font-size: 11px; color: var(--ink-3); font-weight: 500; text-transform: uppercase; letter-spacing: .07em; margin-bottom: 12px; }
 .modal-reels-row {
@@ -529,12 +529,14 @@ nav.scrolled { border-color: var(--border); background: rgba(245,240,232,0.97); 
   border-radius: 12px; overflow: hidden;
   background: var(--bg); border: 1px solid var(--border);
 }
+.modal-reel-frame.is-tt { height: 740px; }
 .modal-reel-frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #fff; }
 .modal-reels-more { display: inline-block; margin-top: 4px; font-size: 13px; font-weight: 600; color: var(--accent); text-decoration: none; }
 .modal-reels-more:hover { text-decoration: underline; }
 @media (max-width: 520px) {
   .modal-card { padding: 32px 20px; }
   .modal-reel-frame { height: 520px; }
+  .modal-reel-frame.is-tt { height: 680px; }
 }
 
 /* ── HOW IT WORKS ── */
@@ -1268,20 +1270,38 @@ sortSelect && sortSelect.addEventListener('change', e => {
 });
 
 // ── Modal ────────────────────────────────────────────────────────
-// ── Instagram reels (from the `link` column) ─────────────────────
-// `link` can hold one or several Instagram reel/post URLs separated by
-// commas, spaces or new lines. A bare reel ID also works.
-function reelIds(raw) {
+// ── Instagram + TikTok videos (from the `link` column) ───────────
+// `link` can hold one or several Instagram reel/post URLs or full TikTok
+// video URLs (tiktok.com/@user/video/<id>) separated by commas, spaces or
+// new lines. A bare Instagram reel ID also works.
+// Note: TikTok short links (vm.tiktok.com / tiktok.com/t/...) can't be
+// resolved in the browser, so use the full /@user/video/<id> URL.
+function reelItems(raw) {
   if (!raw) return [];
-  const ids = [];
+  const items = [], seen = new Set();
   String(raw).split(/[\s,;|]+/).forEach(part => {
     const t = part.trim();
     if (!t) return;
-    const m = t.match(/instagram\.com\/(?:[^\/?#]+\/)?(?:reel|reels|p|tv)\/([A-Za-z0-9_-]+)/);
-    if (m) ids.push(m[1]);
-    else if (/^[A-Za-z0-9_-]{6,}$/.test(t)) ids.push(t);
+    let m, item = null;
+    if ((m = t.match(/instagram\.com\/(?:[^\/?#]+\/)?(?:reel|reels|p|tv)\/([A-Za-z0-9_-]+)/))) {
+      item = { type: 'ig', id: m[1] };
+    } else if ((m = t.match(/tiktok\.com\/@[^\/?#]+\/video\/(\d+)/))) {
+      item = { type: 'tt', id: m[1] };
+    } else if (/^[A-Za-z0-9_-]{6,}$/.test(t)) {
+      item = { type: 'ig', id: t };   // legacy bare-ID behaviour
+    }
+    if (item && !seen.has(item.type + item.id)) {
+      seen.add(item.type + item.id);
+      items.push(item);
+    }
   });
-  return [...new Set(ids)];
+  return items;
+}
+
+function embedSrc(item) {
+  return item.type === 'tt'
+    ? 'https://www.tiktok.com/embed/v2/' + item.id
+    : 'https://www.instagram.com/reel/' + item.id + '/embed/';
 }
 
 const reelsBox = document.getElementById('modal-reels');
@@ -1290,8 +1310,8 @@ const reelsBox = document.getElementById('modal-reels');
 // so a playing video stops when the person closes the popup.
 function renderReels(card) {
   reelsBox.replaceChildren();
-  const ids = reelIds(card.dataset.link);
-  if (!ids.length) { reelsBox.hidden = true; return; }
+  const items = reelItems(card.dataset.link);
+  if (!items.length) { reelsBox.hidden = true; return; }
 
   const first = (card.dataset.name || '').split(' ')[0];
   const label = document.createElement('div');
@@ -1300,14 +1320,14 @@ function renderReels(card) {
 
   const row = document.createElement('div');
   row.className = 'modal-reels-row';
-  ids.forEach((id, i) => {
+  items.forEach((item, i) => {
     const wrap = document.createElement('div');
     wrap.className = 'modal-reel';
     const frame = document.createElement('div');
-    frame.className = 'modal-reel-frame';
+    frame.className = 'modal-reel-frame' + (item.type === 'tt' ? ' is-tt' : '');
     const iframe = document.createElement('iframe');
-    iframe.src = 'https://www.instagram.com/reel/' + id + '/embed/';
-    iframe.title = first + ' reel ' + (i + 1);
+    iframe.src = embedSrc(item);
+    iframe.title = first + (item.type === 'tt' ? ' TikTok ' : ' reel ') + (i + 1);
     iframe.loading = 'lazy';
     iframe.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
     iframe.allowFullscreen = true;
