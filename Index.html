@@ -1272,8 +1272,9 @@ sortSelect && sortSelect.addEventListener('change', e => {
 // ── Modal ────────────────────────────────────────────────────────
 // ── Instagram + TikTok videos (from the `link` column) ───────────
 // `link` can hold one or several Instagram reel/post URLs or full TikTok
-// video URLs (tiktok.com/@user/video/<id>) separated by commas, spaces or
+// video URLs (tiktok.com/@user/video/<id> or /photo/<id>) separated by commas, spaces or
 // new lines. A bare Instagram reel ID also works.
+// A TikTok profile URL (tiktok.com/@handle) shows a "View on TikTok" link.
 // Note: TikTok short links (vm.tiktok.com / tiktok.com/t/...) can't be
 // resolved in the browser, so use the full /@user/video/<id> URL.
 function reelItems(raw) {
@@ -1285,8 +1286,10 @@ function reelItems(raw) {
     let m, item = null;
     if ((m = t.match(/instagram\.com\/(?:[^\/?#]+\/)?(?:reel|reels|p|tv)\/([A-Za-z0-9_-]+)/))) {
       item = { type: 'ig', id: m[1] };
-    } else if ((m = t.match(/tiktok\.com\/@[^\/?#]+\/video\/(\d+)/))) {
+    } else if ((m = t.match(/tiktok\.com\/@[^\/?#]+\/(?:video|photo)\/(\d+)/))) {
       item = { type: 'tt', id: m[1] };
+    } else if ((m = t.match(/tiktok\.com\/(@[A-Za-z0-9._]+)\/?(?:[?#].*)?$/))) {
+      item = { type: 'ttp', id: m[1] };   // profile link, shown as a button
     } else if (/^[A-Za-z0-9_-]{6,}$/.test(t)) {
       item = { type: 'ig', id: t };   // legacy bare-ID behaviour
     }
@@ -1310,8 +1313,10 @@ const reelsBox = document.getElementById('modal-reels');
 // so a playing video stops when the person closes the popup.
 function renderReels(card) {
   reelsBox.replaceChildren();
-  const items = reelItems(card.dataset.link);
-  if (!items.length) { reelsBox.hidden = true; return; }
+  const all = reelItems(card.dataset.link);
+  if (!all.length) { reelsBox.hidden = true; return; }
+  const items = all.filter(x => x.type !== 'ttp');
+  const profiles = all.filter(x => x.type === 'ttp');
 
   const first = (card.dataset.name || '').split(' ')[0];
   const label = document.createElement('div');
@@ -1336,7 +1341,18 @@ function renderReels(card) {
     row.appendChild(wrap);
   });
 
-  reelsBox.append(label, row);
+  if (!items.length) label.textContent = 'Find ' + first + ' on TikTok';
+  reelsBox.append(label);
+  if (items.length) reelsBox.append(row);
+  profiles.forEach(pr => {
+    const a = document.createElement('a');
+    a.className = 'modal-reels-more';
+    a.href = 'https://www.tiktok.com/' + pr.id;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    a.textContent = 'View ' + pr.id + ' on TikTok \u2192';
+    reelsBox.append(a);
+  });
   reelsBox.hidden = false;
 }
 
