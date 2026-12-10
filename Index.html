@@ -530,6 +530,9 @@ nav.scrolled { border-color: var(--border); background: rgba(245,240,232,0.97); 
   background: var(--bg); border: 1px solid var(--border);
 }
 .modal-reel-frame.is-tt { height: 740px; }
+.modal-reel.is-wide { flex-basis: min(100%, 520px); }
+.modal-reel-frame.is-yt { height: auto; aspect-ratio: 16 / 9; }
+.modal-reel-frame.is-ys { height: 600px; }
 .modal-reel-frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #fff; }
 .modal-reels-more { display: inline-block; margin-top: 4px; font-size: 13px; font-weight: 600; color: var(--accent); text-decoration: none; }
 .modal-reels-more:hover { text-decoration: underline; }
@@ -537,6 +540,7 @@ nav.scrolled { border-color: var(--border); background: rgba(245,240,232,0.97); 
   .modal-card { padding: 32px 20px; }
   .modal-reel-frame { height: 520px; }
   .modal-reel-frame.is-tt { height: 680px; }
+  .modal-reel-frame.is-ys { height: 560px; }
 }
 
 /* ── HOW IT WORKS ── */
@@ -1270,13 +1274,18 @@ sortSelect && sortSelect.addEventListener('change', e => {
 });
 
 // ── Modal ────────────────────────────────────────────────────────
-// ── Instagram + TikTok videos (from the `link` column) ───────────
-// `link` can hold one or several Instagram reel/post URLs or full TikTok
-// video URLs (tiktok.com/@user/video/<id> or /photo/<id>) separated by commas, spaces or
-// new lines. A bare Instagram reel ID also works.
-// A TikTok profile URL (tiktok.com/@handle) shows a "View on TikTok" link.
-// Note: TikTok short links (vm.tiktok.com / tiktok.com/t/...) can't be
-// resolved in the browser, so use the full /@user/video/<id> URL.
+// ── Coach videos: Instagram, TikTok, YouTube (from the `link` column) ──
+// `link` can hold one or several URLs separated by commas, spaces or new
+// lines. Supported:
+//   Instagram  reel / post URLs (or a bare reel ID)
+//   TikTok     tiktok.com/@user/video/<id> or /photo/<id>
+//   YouTube    watch?v=<id>, youtu.be/<id>, /shorts/<id>, /embed/<id>, /live/<id>
+// Profile / channel URLs (tiktok.com/@handle, youtube.com/@handle, /channel/..)
+// can't be embedded, so they show as a "View on ..." link instead.
+// TikTok short links (vm.tiktok.com, tiktok.com/t/...) can't be resolved in
+// the browser, so use the full /@user/video/<id> URL.
+const YT_ID = '([A-Za-z0-9_-]{11})';
+
 function reelItems(raw) {
   if (!raw) return [];
   const items = [], seen = new Set();
@@ -1289,7 +1298,19 @@ function reelItems(raw) {
     } else if ((m = t.match(/tiktok\.com\/@[^\/?#]+\/(?:video|photo)\/(\d+)/))) {
       item = { type: 'tt', id: m[1] };
     } else if ((m = t.match(/tiktok\.com\/(@[A-Za-z0-9._]+)\/?(?:[?#].*)?$/))) {
-      item = { type: 'ttp', id: m[1] };   // profile link, shown as a button
+      item = { type: 'profile', id: m[1], name: m[1], site: 'TikTok',
+               url: 'https://www.tiktok.com/' + m[1] };
+    } else if ((m = t.match(new RegExp('youtu\\.be\\/' + YT_ID)))) {
+      item = { type: 'yt', id: m[1] };
+    } else if ((m = t.match(new RegExp('youtube(?:-nocookie)?\\.com\\/shorts\\/' + YT_ID)))) {
+      item = { type: 'ys', id: m[1] };
+    } else if ((m = t.match(new RegExp('youtube(?:-nocookie)?\\.com\\/(?:embed|live|v)\\/' + YT_ID)))) {
+      item = { type: 'yt', id: m[1] };
+    } else if ((m = t.match(new RegExp('youtube\\.com\\/watch\\?(?:[^#\\s]*&)?v=' + YT_ID)))) {
+      item = { type: 'yt', id: m[1] };
+    } else if ((m = t.match(/youtube\.com\/((?:@[A-Za-z0-9._-]+|channel\/[A-Za-z0-9_-]+|(?:c|user)\/[A-Za-z0-9._-]+))(?:\/(?:videos|featured|shorts|streams))?\/?(?:[?#].*)?$/))) {
+      item = { type: 'profile', id: m[1], name: m[1].replace(/^(?:c|user|channel)\//, ''), site: 'YouTube',
+               url: 'https://www.youtube.com/' + m[1] };
     } else if (/^[A-Za-z0-9_-]{6,}$/.test(t)) {
       item = { type: 'ig', id: t };   // legacy bare-ID behaviour
     }
@@ -1302,10 +1323,14 @@ function reelItems(raw) {
 }
 
 function embedSrc(item) {
-  return item.type === 'tt'
-    ? 'https://www.tiktok.com/embed/v2/' + item.id
-    : 'https://www.instagram.com/reel/' + item.id + '/embed/';
+  if (item.type === 'tt') return 'https://www.tiktok.com/embed/v2/' + item.id;
+  if (item.type === 'yt' || item.type === 'ys') {
+    return 'https://www.youtube-nocookie.com/embed/' + item.id + '?rel=0&playsinline=1';
+  }
+  return 'https://www.instagram.com/reel/' + item.id + '/embed/';
 }
+
+const REEL_NAMES = { ig: ' reel ', tt: ' TikTok ', yt: ' YouTube video ', ys: ' YouTube Short ' };
 
 const reelsBox = document.getElementById('modal-reels');
 
@@ -1315,24 +1340,30 @@ function renderReels(card) {
   reelsBox.replaceChildren();
   const all = reelItems(card.dataset.link);
   if (!all.length) { reelsBox.hidden = true; return; }
-  const items = all.filter(x => x.type !== 'ttp');
-  const profiles = all.filter(x => x.type === 'ttp');
+  const items = all.filter(x => x.type !== 'profile');
+  const profiles = all.filter(x => x.type === 'profile');
 
   const first = (card.dataset.name || '').split(' ')[0];
   const label = document.createElement('div');
   label.className = 'modal-reels-label';
-  label.textContent = 'Watch ' + first + ' in action';
+  if (items.length) {
+    label.textContent = 'Watch ' + first + ' in action';
+  } else {
+    const sites = [...new Set(profiles.map(p => p.site))];
+    label.textContent = 'Find ' + first + ' on ' + sites.join(' & ');
+  }
 
   const row = document.createElement('div');
   row.className = 'modal-reels-row';
   items.forEach((item, i) => {
     const wrap = document.createElement('div');
-    wrap.className = 'modal-reel';
+    wrap.className = 'modal-reel' + (item.type === 'yt' ? ' is-wide' : '');
     const frame = document.createElement('div');
-    frame.className = 'modal-reel-frame' + (item.type === 'tt' ? ' is-tt' : '');
+    const frameCls = { tt: ' is-tt', yt: ' is-yt', ys: ' is-ys' }[item.type] || '';
+    frame.className = 'modal-reel-frame' + frameCls;
     const iframe = document.createElement('iframe');
     iframe.src = embedSrc(item);
-    iframe.title = first + (item.type === 'tt' ? ' TikTok ' : ' reel ') + (i + 1);
+    iframe.title = first + (REEL_NAMES[item.type] || ' video ') + (i + 1);
     iframe.loading = 'lazy';
     iframe.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
     iframe.allowFullscreen = true;
@@ -1341,16 +1372,16 @@ function renderReels(card) {
     row.appendChild(wrap);
   });
 
-  if (!items.length) label.textContent = 'Find ' + first + ' on TikTok';
   reelsBox.append(label);
   if (items.length) reelsBox.append(row);
   profiles.forEach(pr => {
     const a = document.createElement('a');
     a.className = 'modal-reels-more';
-    a.href = 'https://www.tiktok.com/' + pr.id;
+    a.style.display = 'block';
+    a.href = pr.url;
     a.target = '_blank';
     a.rel = 'noopener noreferrer';
-    a.textContent = 'View ' + pr.id + ' on TikTok \u2192';
+    a.textContent = 'View ' + pr.name + ' on ' + pr.site + ' \u2192';
     reelsBox.append(a);
   });
   reelsBox.hidden = false;
